@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0.8-SNAPSHOT
+
+- [LDEV-1140](https://luceeserver.atlassian.net/browse/LDEV-1140) — extracting a zip, tar or tgz handles malformed entry names, and refuses an entry whose name does not resolve inside the target directory with an error
+
 ## 2.1.0.2-SNAPSHOT
 
 - [LDEV-6120](https://luceeserver.atlassian.net/browse/LDEV-6120) — add javax and jakarta tags, so the extension can be run in Lucee 6 and 7
