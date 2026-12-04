@@ -111,17 +111,8 @@ component extends="org.lucee.cfml.test.LuceeTestCase" labels="compress" {
 			}
 
 			it(title="tar entries named with ./ and parent segments", body=function() {
-				var dir = variables.base & "names-" & createUUID() & "/";
-				directoryCreate( dir, true );
-				var arc = dir & "names.tar";
-				var os = createObject( "java", "java.io.FileOutputStream" ).init( arc );
-				var tos = createObject( "java", "org.apache.commons.compress.archivers.tar.TarArchiveOutputStream", "org.apache.commons.commons-compress" ).init( os );
-				tos.setLongFileMode( 3 ); // POSIX
-				addTarEntry( tos, "./dot/a.txt", "a" );
-				addTarEntry( tos, "../up.txt", "up" );
-				addTarEntry( tos, "x/../../up2.txt", "up2" );
-				addTarEntry( tos, repeatString( "long/", 30 ) & "deep.txt", "deep" );
-				tos.close();
+				// names.tar holds ./dot/a.txt, ../up.txt, x/../../up2.txt and a 155+ character name (PAX header)
+				var arc = getDirectoryFromPath( getCurrentTemplatePath() ) & "LDEV4959/names.tar";
 				var p = "tar://" & arc & "!/";
 				expect( fileRead( p & "dot/a.txt" ) ).toBe( "a" );
 				expect( fileRead( p & repeatString( "long/", 30 ) & "deep.txt" ) ).toBe( "deep" );
@@ -130,15 +121,6 @@ component extends="org.lucee.cfml.test.LuceeTestCase" labels="compress" {
 				expect( directoryList( p, false, "name" ).sort("text") ).toBe( [ "dot", "long" ] );
 			});
 		});
-	}
-
-	private function addTarEntry( tos, name, content ) {
-		var bytes = charsetDecode( arguments.content, "utf-8" );
-		var e = createObject( "java", "org.apache.commons.compress.archivers.tar.TarArchiveEntry", "org.apache.commons.commons-compress" ).init( arguments.name );
-		e.setSize( arrayLen( bytes ) );
-		arguments.tos.putArchiveEntry( e );
-		arguments.tos.write( bytes );
-		arguments.tos.closeArchiveEntry();
 	}
 
 	private numeric function countTempFiles() {
