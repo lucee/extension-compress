@@ -18,10 +18,10 @@
  */
 package org.lucee.extension.compress.resource;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.Map;
 
-import org.lucee.extension.compress.Compress;
 
 import lucee.commons.io.res.Resource;
 import lucee.commons.io.res.ResourceProvider;
@@ -83,22 +83,30 @@ public abstract class CompressResourceProvider implements ResourceProvider {
 		CFMLEngine eng = CFMLEngineFactory.getInstance();
 		path = eng.getResourceUtil().removeScheme(scheme, path);
 		int index = path.lastIndexOf('!');
-		if (index != -1) {
-			Resource file = toResource(path.substring(0, index));// resources.getResource(path.substring(0,index));
-			try {
-				return new CompressResource(this, getCompress(file), path.substring(index + 1), caseSensitive);
-			}
-			catch (IOException e) {
-				throw eng.getCastUtil().toPageRuntimeException(e);
-			}
-		}
-		Resource file = toResource(path);// resources.getResource(path);
+		String archivePath = index == -1 ? path : path.substring(0, index);
+		String inner = index == -1 ? "/" : path.substring(index + 1);
 		try {
-			return new CompressResource(this, getCompress(file), "/", caseSensitive);
+			Resource archive = toLocalResource(archivePath);
+			return new CompressResource(this, archive, new File(archive.getAbsolutePath()), inner, caseSensitive);
 		}
 		catch (IOException e) {
 			throw eng.getCastUtil().toPageRuntimeException(e);
 		}
+	}
+
+	/**
+	 * resolves the archive path, the archive has to be a file on the local file system
+	 */
+	private Resource toLocalResource(String path) throws IOException {
+		int i = path.indexOf("://");
+		if (i > 0 && !"file".equalsIgnoreCase(path.substring(0, i))) {
+			throw new IOException("the archive of a [" + scheme + "] resource must be a local file, [" + path + "] is not supported");
+		}
+		Resource res = toResource(path);
+		if (res == null || res.getResourceProvider() == null || !"file".equalsIgnoreCase(res.getResourceProvider().getScheme())) {
+			throw new IOException("the archive of a [" + scheme + "] resource must be a local file, [" + path + "] is not supported");
+		}
+		return res;
 	}
 
 	private Resource toResource(String path) {
@@ -109,7 +117,10 @@ public abstract class CompressResourceProvider implements ResourceProvider {
 		return resources.getResource(path);
 	}
 
-	public abstract Compress getCompress(Resource file) throws IOException;
+	/**
+	 * returns the entry index of the archive, null when the archive does not exist
+	 */
+	public abstract ArchiveIndex getIndex(File file);
 
 	@Override
 	public String getScheme() {

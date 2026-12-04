@@ -1,38 +1,36 @@
 
 package org.lucee.extension.compress.resource;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-
-import org.lucee.extension.compress.Compress;
 
 import lucee.commons.io.res.Resource;
 import lucee.commons.io.res.ResourceProvider;
 import lucee.loader.engine.CFMLEngineFactory;
 import lucee.loader.util.Util;
 
+/**
+ * a file or directory inside a tar or tgz archive. These resources are read-only, every modifying
+ * operation fails with an IOException and leaves the archive untouched.
+ */
 public final class CompressResource extends ResourceSupport {
 
 	private final CompressResourceProvider provider;
-	private final Compress zip;
+	private final Resource archive;
+	private final File archiveFile;
 	private final String path;
 	private final String name;
 	private final String parent;
 	private final boolean caseSensitive;
 
-	/**
-	 * Constructor of the class
-	 * 
-	 * @param provider
-	 * @param zip
-	 * @param path
-	 * @param caseSensitive
-	 */
-	CompressResource(CompressResourceProvider provider, Compress zip, String path, boolean caseSensitive) {
+	CompressResource(CompressResourceProvider provider, Resource archive, File archiveFile, String path, boolean caseSensitive) {
 		if (Util.isEmpty(path)) path = "/";
+		if (!path.startsWith("/")) path = "/".concat(path);
 		this.provider = provider;
-		this.zip = zip;
+		this.archive = archive;
+		this.archiveFile = archiveFile;
 		this.path = path;
 
 		if ("/".equals(path)) {
@@ -44,37 +42,37 @@ public final class CompressResource extends ResourceSupport {
 			this.parent = pn[0];
 			this.name = pn[1];
 		}
-
 		this.caseSensitive = caseSensitive;
 	}
 
-	/**
-	 * @return return ram resource that contain the data
-	 * @throws IOException
-	 */
-	private Resource getRamResource() {
-		return zip.getRamProviderResource(path);
+	private ArchiveIndex getIndex() {
+		return provider.getIndex(archiveFile);
+	}
+
+	private ArchiveIndex.Entry getEntry() {
+		ArchiveIndex idx = getIndex();
+		return idx == null ? null : idx.getEntry(path);
+	}
+
+	private IOException readOnly() {
+		return new IOException("resource [" + getPath() + "] is read-only, [" + provider.getScheme() + "] archives can not be modified through the resource");
 	}
 
 	@Override
 	public boolean exists() {
-		try {
-			provider.read(this);
-		}
-		catch (IOException e) {
-			return false;
-		}
-		return getRamResource().exists();
+		return getEntry() != null;
 	}
 
 	@Override
 	public InputStream getInputStream() throws IOException {
 		CFMLEngineFactory.getInstance().getResourceUtil().checkGetInputStreamOK(this);
-		return getRamResource().getInputStream();
+		ArchiveIndex idx = getIndex();
+		if (idx == null) throw new IOException("archive [" + archive + "] does not exist");
+		return idx.getInputStream(path);
 	}
 
 	public Resource getCompressResource() {
-		return zip.getCompressFile();
+		return archive;
 	}
 
 	public String getCompressPath() {
@@ -89,25 +87,25 @@ public final class CompressResource extends ResourceSupport {
 	@Override
 	public String getParent() {
 		if (Util.isEmpty(parent)) return null;
-		return provider.getScheme().concat("://").concat(zip.getCompressFile().getPath()).concat("!").concat(parent);
+		return provider.getScheme().concat("://").concat(archive.getPath()).concat("!").concat(parent);
 	}
 
 	@Override
 	public Resource getParentResource() {
 		if (Util.isEmpty(parent)) return null;
-		return new CompressResource(provider, zip, parent, caseSensitive);
+		return new CompressResource(provider, archive, archiveFile, parent, caseSensitive);
 	}
 
 	@Override
 	public String getPath() {
-		return provider.getScheme().concat("://").concat(zip.getCompressFile().getPath()).concat("!").concat(path);
+		return provider.getScheme().concat("://").concat(archive.getPath()).concat("!").concat(path);
 	}
 
 	@Override
 	public Resource getRealResource(String realpath) {
 		realpath = CFMLEngineFactory.getInstance().getResourceUtil().merge(path, realpath);
 		if (realpath.startsWith("../")) return null;
-		return new CompressResource(provider, zip, realpath, caseSensitive);
+		return new CompressResource(provider, archive, archiveFile, realpath, caseSensitive);
 	}
 
 	@Override
@@ -117,135 +115,115 @@ public final class CompressResource extends ResourceSupport {
 
 	@Override
 	public boolean isAbsolute() {
-		return getRamResource().isAbsolute();
+		return true;
 	}
 
 	@Override
 	public boolean isDirectory() {
-		return getRamResource().isDirectory();
+		ArchiveIndex.Entry e = getEntry();
+		return e != null && e.isDirectory();
 	}
 
 	@Override
 	public boolean isFile() {
-		return getRamResource().isFile();
+		ArchiveIndex.Entry e = getEntry();
+		return e != null && !e.isDirectory();
 	}
 
 	@Override
 	public boolean isReadable() {
-		return getRamResource().isReadable();
+		return exists();
 	}
 
 	@Override
 	public boolean isWriteable() {
-		return getRamResource().isWriteable();
+		return false;
 	}
 
 	@Override
 	public long lastModified() {
-		return getRamResource().lastModified();
+		ArchiveIndex.Entry e = getEntry();
+		return e == null ? 0 : e.getLastModified();
 	}
 
 	@Override
 	public long length() {
-		return getRamResource().length();
+		ArchiveIndex.Entry e = getEntry();
+		return e == null ? 0 : e.getSize();
 	}
 
 	@Override
 	public Resource[] listResources() {
 		String[] names = list();
 		if (names == null) return null;
+		String base = "/".equals(path) ? "/" : path.concat("/");
 		Resource[] children = new Resource[names.length];
 		for (int i = 0; i < children.length; i++) {
-			children[i] = new CompressResource(provider, zip, path.concat("/").concat(names[i]), caseSensitive);
+			children[i] = new CompressResource(provider, archive, archiveFile, base.concat(names[i]), caseSensitive);
 		}
 		return children;
 	}
 
 	@Override
 	public String[] list() {
-		return getRamResource().list();
+		ArchiveIndex.Entry e = getEntry();
+		return e == null ? null : e.list();
 	}
 
 	@Override
 	public void remove(boolean force) throws IOException {
-		Resource rr = getRamResource();
-		if (rr.getParent() == null) throw new IOException("Can't remove root resource [" + getPath() + "]");
+		throw readOnly();
+	}
 
-		if (!rr.exists()) throw new IOException("Can't remove resource [" + getPath() + "], resource does not exist");
-
-		Resource[] children = listResources();
-		if (children != null && children.length > 0) {
-			if (!force) {
-				throw new IOException("Can't delete directory [" + getPath() + "], directory is not empty");
-			}
-			for (int i = 0; i < children.length; i++) {
-				children[i].remove(true);
-			}
-		}
-		rr.remove(force);
+	@Override
+	public void moveTo(Resource dest) throws IOException {
+		throw readOnly();
 	}
 
 	@Override
 	public boolean setLastModified(long time) {
-		boolean lm = getRamResource().setLastModified(time);
-		zip.synchronize(provider.async);
-		return lm;
+		return false;
 	}
 
 	@Override
 	public void createDirectory(boolean createParentWhenNotExists) throws IOException {
-		CFMLEngineFactory.getInstance().getResourceUtil().checkCreateDirectoryOK(this, createParentWhenNotExists);
-		getRamResource().createDirectory(createParentWhenNotExists);
-		zip.synchronize(provider.async);
+		throw readOnly();
 	}
 
 	@Override
 	public void createFile(boolean createParentWhenNotExists) throws IOException {
-		CFMLEngineFactory.getInstance().getResourceUtil().checkCreateFileOK(this, createParentWhenNotExists);
-		getRamResource().createFile(createParentWhenNotExists);
-		zip.synchronize(provider.async);
+		throw readOnly();
 	}
 
 	@Override
 	public OutputStream getOutputStream() throws IOException {
-		CFMLEngineFactory.getInstance().getResourceUtil().checkGetOutputStreamOK(this);
-		// Resource res = getRamResource();
-		// Resource p = res.getParentResource();
-		// if(p!=null && !p.exists())p.mkdirs();
-		return new CompressOutputStreamSynchronizer(getRamResource().getOutputStream(), zip, provider.async);
+		throw readOnly();
 	}
 
 	@Override
 	public OutputStream getOutputStream(boolean append) throws IOException {
-		return new CompressOutputStreamSynchronizer(getRamResource().getOutputStream(append), zip, provider.async);
+		throw readOnly();
 	}
 
 	@Override
 	public int getMode() {
-		return getRamResource().getMode();
+		ArchiveIndex.Entry e = getEntry();
+		if (e == null) return 0;
+		return e.getMode() & 07555; // no write bits, the resource is read-only
 	}
 
 	@Override
 	public void setMode(int mode) throws IOException {
-		getRamResource().setMode(mode);
-		zip.synchronize(provider.async);
-
+		throw readOnly();
 	}
 
 	@Override
 	public boolean setReadable(boolean value) {
-		if (!isFile()) return false;
-		getRamResource().setReadable(value);
-		zip.synchronize(provider.async);
-		return true;
+		return false;
 	}
 
 	@Override
 	public boolean setWritable(boolean value) {
-		if (!isFile()) return false;
-		getRamResource().setWritable(value);
-		zip.synchronize(provider.async);
-		return true;
+		return false;
 	}
-
 }
