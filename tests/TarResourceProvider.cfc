@@ -25,15 +25,15 @@ component extends="org.lucee.cfml.test.LuceeTestCase" labels="compress"	{
 				expect(	getClassFor("tar") ).toBe( "org.lucee.extension.compress.resource.TarResourceProvider" );
 			});
 
-			it(title="test TAR file operations - fileWrite, fileRead, fileAppend", body = function( currentSpec ) {
+			it(title="test TAR file operations - fileRead, writes fail (read-only)", body = function( currentSpec ) {
 				testTARFileOperations();
 			});
 			
-			it(title="test TAR directory operations - directoryList, directoryCreate", body = function( currentSpec ) {
+			it(title="test TAR directory operations - directoryList, directoryCreate fails (read-only)", body = function( currentSpec ) {
 				testTARDirectoryOperations();
 			});
 			
-			it(title="test TAR fileExists and fileDelete", body = function( currentSpec ) {
+			it(title="test TAR fileExists, fileDelete fails (read-only)", body = function( currentSpec ) {
 				testTARFileExistsAndDelete();
 			});
 			
@@ -61,24 +61,21 @@ component extends="org.lucee.cfml.test.LuceeTestCase" labels="compress"	{
 			// Create TAR archive using compress function
 			compress("tar", tempDir, tarFile,false);
 			
-			// Test file write inside TAR
+			// writing into the TAR fails, the archive is read-only
 			var pathInTAR = "tar://#tarFile#!/testfile.txt";
 
 			// if this is not resolved against the tar resource provider, the path will start with "file://" or just "/"
 			assertEquals(left(expandPath(pathInTAR),6), "tar://");
 
 
-			fileWrite(pathInTAR, phrase1);
-			assertTrue(fileExists(pathInTAR));
-			
-			// Test file read
-			var content = fileRead(pathInTAR);
-			assertEquals(content, phrase1);
-			
-			// Test file append
-			fileAppend(pathInTAR, phrase2);
-			content = fileRead(pathInTAR);
-			assertEquals(content, phrase1 & phrase2);
+			var before = hash(fileReadBinary(tarFile));
+			expect( function(){ fileWrite(pathInTAR, phrase1); } ).toThrow();
+			expect( function(){ fileAppend(pathInTAR, phrase2); } ).toThrow();
+			assertFalse(fileExists(pathInTAR));
+			assertEquals(before, hash(fileReadBinary(tarFile)));
+
+			// existing entries can be read
+			assertEquals("initial", fileRead("tar://#tarFile#!/initial.txt"));
 		}
 		finally {
 			if (directoryExists(tempDir)) {
@@ -117,10 +114,10 @@ component extends="org.lucee.cfml.test.LuceeTestCase" labels="compress"	{
 			var subDirList = directoryList(subfolderPath);
 			assertTrue(arrayLen(subDirList) > 0);
 			
-			// Test directory creation inside TAR
+			// the archive is read-only, creating a directory fails
 			var newDirPath = "tar://#tarFile#!/newdir/";
-			directoryCreate(newDirPath);
-			assertTrue(directoryExists(newDirPath));
+			expect( function(){ directoryCreate(newDirPath); } ).toThrow();
+			assertFalse(directoryExists(newDirPath));
 		}
 		finally {
 			if (directoryExists(tempDir)) {
@@ -149,9 +146,9 @@ component extends="org.lucee.cfml.test.LuceeTestCase" labels="compress"	{
 			var nonExistentPath = "tar://#tarFile#!/nonexistent.txt";
 			assertFalse(fileExists(nonExistentPath));
 			
-			// Test file delete
-			fileDelete(pathInTAR);
-			assertFalse(fileExists(pathInTAR));
+			// the archive is read-only, deleting an entry fails
+			expect( function(){ fileDelete(pathInTAR); } ).toThrow();
+			assertTrue(fileExists(pathInTAR));
 		}
 		finally {
 			if (directoryExists(tempDir)) {
@@ -179,10 +176,10 @@ component extends="org.lucee.cfml.test.LuceeTestCase" labels="compress"	{
 			var content = fileRead(deepPath);
 			assertEquals(content, "deep content");
 			
-			// Test writing to nested path
+			// the archive is read-only, writing a new entry fails
 			var newDeepPath = "tar://#tarFile#!/level1/level2/level3/newfile.txt";
-			fileWrite(newDeepPath, "new deep content");
-			assertTrue(fileExists(newDeepPath));
+			expect( function(){ fileWrite(newDeepPath, "new deep content"); } ).toThrow();
+			assertFalse(fileExists(newDeepPath));
 		}
 		finally {
 			if (directoryExists(tempDir)) {
