@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0.10-SNAPSHOT
+
+- [LDEV-4959](https://luceeserver.atlassian.net/browse/LDEV-4959) — `tar://` and `tgz://` resources are read-only and stream their content. Lookups such as `fileExists()`, `directoryList()` and `getFileInfo()` are answered from the archive's entry headers, without unpacking the archive to the temp directory, and a missing archive is no longer created. Reading a `tar` entry streams it directly from the archive; a `tgz` is decompressed once to a single temp file on the first read. The archive has to be a local file. Writing, deleting or creating entries now fails with an error (before, writes were stored in a temp copy and the archive was rewritten incorrectly)
+
 ## 2.1.0.8-SNAPSHOT
 
 - [LDEV-1140](https://luceeserver.atlassian.net/browse/LDEV-1140) — extracting a zip, tar or tgz handles malformed entry names, and refuses an entry whose name does not resolve inside the target directory with an error

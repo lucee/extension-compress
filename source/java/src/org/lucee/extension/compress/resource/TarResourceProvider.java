@@ -18,11 +18,7 @@
  **/
 package org.lucee.extension.compress.resource;
 
-import java.io.IOException;
-
-import org.lucee.extension.compress.Compress;
-
-import lucee.commons.io.res.Resource;
+import java.io.File;
 
 public final class TarResourceProvider extends CompressResourceProvider {
 
@@ -33,8 +29,8 @@ public final class TarResourceProvider extends CompressResourceProvider {
 	}
 
 	@Override
-	public Compress getCompress(Resource file) throws IOException {
-		return Compress.getInstance(file, Compress.FORMAT_TAR, caseSensitive);
+	public ArchiveIndex getIndex(File file) {
+		return ArchiveIndex.get(file, ArchiveIndex.FORMAT_TAR, caseSensitive);
 	}
 
 	@Override
